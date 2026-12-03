@@ -157,7 +157,7 @@ redundant_pub_crate = "allow"
 [workspace.dependencies]
 
 # -- Database
-sqlx = { version = "*", default-features = false, features = [
+sqlx = { version = "0.9", default-features = false, features = [
     "macros",
     "postgres",
     "tls-rustls-aws-lc-rs",
