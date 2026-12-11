@@ -61,7 +61,6 @@ CREATE TABLE party_trivia_answers (
     guild_id bigint NOT NULL REFERENCES guilds (id) ON DELETE CASCADE,
     application_id bigint NOT NULL,
     user_id bigint NOT NULL,
-    ranked boolean NOT NULL,
     choice smallint,
     text text CHECK (char_length(text) BETWEEN 1 AND 100),
     verdict text NOT NULL DEFAULT 'pending' CHECK (verdict IN ('pending', 'correct', 'incorrect')),
@@ -76,7 +75,7 @@ CREATE TABLE party_trivia_answers (
 
 CREATE INDEX party_trivia_answers_score_idx ON party_trivia_answers (guild_id, application_id, graded_at)
 WHERE
-    verdict = 'correct' AND ranked;
+    verdict = 'correct';
 
 CREATE TABLE party_trivia_champions (
     guild_id bigint NOT NULL REFERENCES guilds (id) ON DELETE CASCADE,
