@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT indexdef AS \"def!\" FROM pg_indexes\n           WHERE tablename ~ '^(gambling|arcade_scores|jellyfin_game_scores|gold_stars|counting_)'\n           ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "def!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pg_indexes",
+            "name": "indexdef"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1aabe25eff36c71e14b0dfd228e4471f176da36eb103a737230478b79c4b3e8b"
+}

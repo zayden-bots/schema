@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.conrelid::regclass::text || ' ' || c.conname || ' ' || pg_get_constraintdef(c.oid) AS \"def!\"\n           FROM pg_constraint c\n           WHERE c.conrelid::regclass::text\n                 ~ '^(gambling|arcade_scores|jellyfin_game_scores|gold_stars|counting_)'\n           ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "def!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d1346487bad00e1abb939095017b30bff65d3c03f6a21312c246f590417b32be"
+}

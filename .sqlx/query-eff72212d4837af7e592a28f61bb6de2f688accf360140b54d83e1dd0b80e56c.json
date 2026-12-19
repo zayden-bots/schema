@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guild_id, slot,\n                  seeded_at = '2024-01-03T00:00:00Z'::timestamptz AS \"z10!\",\n                  seeded_at = '2024-01-05T00:00:00Z'::timestamptz AS \"m10!\",\n                  seeded_at = '2024-02-03T00:00:00Z'::timestamptz AS \"z20!\"\n           FROM guild_slot_seeds ORDER BY guild_id, slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_slot_seeds",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slot",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_slot_seeds",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "z10!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "m10!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "z20!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "eff72212d4837af7e592a28f61bb6de2f688accf360140b54d83e1dd0b80e56c"
+}

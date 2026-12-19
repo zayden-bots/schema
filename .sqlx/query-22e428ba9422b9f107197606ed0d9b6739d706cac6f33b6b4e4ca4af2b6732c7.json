@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_presence (guild_id, application_id, modules_seeded_at)\n         VALUES ($1, $2, $3::text::timestamptz)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22e428ba9422b9f107197606ed0d9b6739d706cac6f33b6b4e4ca4af2b6732c7"
+}

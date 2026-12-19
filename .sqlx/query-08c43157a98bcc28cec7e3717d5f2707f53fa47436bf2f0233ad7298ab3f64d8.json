@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT table_name AS \"t!\" FROM information_schema.columns\n           WHERE table_schema = current_schema()\n             AND column_name = 'application_id'\n             AND table_name IN ('party_settings', 'party_trivia_tiers',\n                                'party_trivia_champions', 'party_trivia_answers')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "t!",
+        "type_info": "Name",
+        "origin": {
+          "Table": {
+            "table": "information_schema.columns",
+            "name": "table_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "08c43157a98bcc28cec7e3717d5f2707f53fa47436bf2f0233ad7298ab3f64d8"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT slot AS \"slot!\" FROM party_settings ORDER BY slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slot!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "slot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5f0b624b975aa692c72761200460c6f1925571dd10ee1cea961c2a911a1f17bd"
+}

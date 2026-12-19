@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT total_xp, message_count FROM level_carryover WHERE slot = 'zayden' AND user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total_xp",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "level_carryover",
+            "name": "total_xp"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "level_carryover",
+            "name": "message_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b44e2f8ec96aa045280a0800607f4be3d6a441f2cd201c4975a933781fae91be"
+}
