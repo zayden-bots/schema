@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id) VALUES (10, 'zayden', 9, 100)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "486483f2ab20684a51e166483d405d45c36c72d9455982eef446dbe6a7a6695d"
+}

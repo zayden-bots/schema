@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT slot AS \"slot!\" FROM party_trivia_answers",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slot!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "slot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4883102d685afaac15d5717077243921ea5660431544b34355acd9d65e9d3f7e"
+}

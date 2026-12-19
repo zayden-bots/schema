@@ -58,6 +58,55 @@ FROM
 WHERE
     a.application_id = t.application_id;
 
+-- A slot can hold rows from more than one application (an earlier serving bot).
+-- Keep the serving application's rows, else the default's, as 0089 does.
+CREATE FUNCTION pg_temp.party_keeper (p_guild_id bigint, p_slot text, p_apps bigint[])
+    RETURNS bigint
+    LANGUAGE sql
+    STABLE
+    AS $$
+    SELECT
+        a.application_id
+    FROM
+        applications a
+    WHERE
+        a.application_id = ANY (p_apps)
+    ORDER BY
+        (a.application_id = serving_application (p_guild_id, p_slot)) DESC NULLS LAST,
+        (a.kind = 'default') DESC,
+        a.application_id
+    LIMIT 1
+$$;
+
+DELETE FROM party_settings t
+WHERE t.application_id <> pg_temp.party_keeper (t.guild_id, t.slot, (
+            SELECT
+                array_agg(DISTINCT x.application_id)
+            FROM party_settings x
+            WHERE
+                x.guild_id = t.guild_id
+                AND x.slot = t.slot));
+
+DELETE FROM party_trivia_tiers t
+WHERE t.application_id <> pg_temp.party_keeper (t.guild_id, t.slot, (
+            SELECT
+                array_agg(DISTINCT x.application_id)
+            FROM party_trivia_tiers x
+            WHERE
+                x.guild_id = t.guild_id
+                AND x.slot = t.slot));
+
+DELETE FROM party_trivia_champions t
+WHERE t.application_id <> pg_temp.party_keeper (t.guild_id, t.slot, (
+            SELECT
+                array_agg(DISTINCT x.application_id)
+            FROM party_trivia_champions x
+            WHERE
+                x.guild_id = t.guild_id
+                AND x.slot = t.slot));
+
+DROP FUNCTION pg_temp.party_keeper (bigint, text, bigint[]);
+
 ALTER TABLE party_settings
     ALTER COLUMN slot SET NOT NULL,
     ADD CONSTRAINT party_settings_slot_check CHECK (slot IN ('zayden', 'maria')),

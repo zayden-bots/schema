@@ -182,7 +182,13 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
          INSERT INTO party_trivia_tiers (guild_id, application_id, points, role_id)
          VALUES (10, 1001, 5, 100), (10, 1002, 5, 100);
          INSERT INTO party_trivia_sessions (guild_id, application_id, channel_id, host_id, reveal_secs)
-         VALUES (10, 1002, 1, 1, 30);",
+         VALUES (10, 1002, 1, 1, 30);
+         INSERT INTO party_trivia_rounds (session_id, round_no, body, choices, answer, deadline)
+         SELECT id, 1, 'q', ARRAY['a', 'b'], 0, now() FROM party_trivia_sessions;
+         INSERT INTO party_trivia_answers (round_id, guild_id, user_id, choice, application_id)
+         SELECT id, 10, 7, 0, 1002 FROM party_trivia_rounds;
+         INSERT INTO party_trivia_champions (guild_id, application_id, period, period_start)
+         VALUES (10, 1001, 'week', '2024-01-01'), (10, 1002, 'week', '2024-01-01');",
     )
     .execute(&pool)
     .await
@@ -214,6 +220,31 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
     .unwrap();
     assert_eq!((session.application_id, session.slot.as_str()), (1002, "maria"));
 
+    let answer =
+        sqlx::query_scalar!(r#"SELECT slot AS "slot!" FROM party_trivia_answers"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(answer, "maria");
+
+    let champions = sqlx::query_scalar!(
+        r#"SELECT slot AS "slot!" FROM party_trivia_champions ORDER BY slot"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(champions, ["maria", "zayden"]);
+
+    let duplicate = sqlx::query!(
+        "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id) VALUES (10, 'zayden', 9, 100)"
+    )
+    .execute(&pool)
+    .await;
+    assert!(matches!(
+        duplicate,
+        Err(sqlx::Error::Database(ref e)) if e.is_unique_violation()
+    ));
+
     let dropped = sqlx::query_scalar!(
         r#"SELECT table_name AS "t!" FROM information_schema.columns
            WHERE table_schema = current_schema()
@@ -225,6 +256,89 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
     .await
     .unwrap();
     assert!(dropped.is_empty(), "application_id still on {dropped:?}");
+}
+
+async fn seed_party_overlap(pool: &PgPool, custom_serves: bool) {
+    migrator_to(88).run(pool).await.unwrap();
+
+    add_default_app(pool, 1001, "zayden").await;
+    add_custom_app(pool, 2001).await;
+    add_guild(pool, 10).await;
+
+    if custom_serves {
+        sqlx::query!(
+            "INSERT INTO application_guilds (guild_id, slot, application_id, attached_by)
+             VALUES (10, 'zayden', 2001, 1)"
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO entitlements (provider, external_id, scope_type, scope_id, tier)
+             VALUES ('test', 'e1', 'guild', 10, 'ultra')"
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        add_presence(pool, 10, 2001, "2024-01-03T00:00:00Z").await;
+    }
+
+    sqlx::raw_sql(
+        "INSERT INTO party_settings (guild_id, application_id, trivia_reveal_secs)
+         VALUES (10, 1001, 30), (10, 2001, 60);
+         INSERT INTO party_trivia_tiers (guild_id, application_id, points, role_id)
+         VALUES (10, 1001, 5, 100), (10, 2001, 5, 200), (10, 2001, 8, 100);
+         INSERT INTO party_trivia_champions (guild_id, application_id, period, period_start, user_id)
+         VALUES (10, 1001, 'week', '2024-01-01', 1), (10, 2001, 'week', '2024-01-01', 2);",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+
+    migrator().run(pool).await.unwrap();
+}
+
+async fn assert_party_survivor(
+    pool: &PgPool,
+    secs: i32,
+    expected_tiers: &[(i32, i64)],
+    champion: i64,
+) {
+    let settings = sqlx::query_scalar!(
+        r#"SELECT trivia_reveal_secs FROM party_settings WHERE guild_id = 10 AND slot = 'zayden'"#
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(settings, [secs]);
+
+    let tiers = sqlx::query!(
+        r#"SELECT points, role_id FROM party_trivia_tiers WHERE guild_id = 10 AND slot = 'zayden' ORDER BY points"#
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let tiers: Vec<_> = tiers.iter().map(|t| (t.points, t.role_id)).collect();
+    assert_eq!(tiers, expected_tiers);
+    let champions = sqlx::query_scalar!(
+        r#"SELECT user_id FROM party_trivia_champions WHERE guild_id = 10 AND slot = 'zayden'"#
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(champions, [Some(champion)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn party_dedup_keeps_the_serving_application(pool: PgPool) {
+    seed_party_overlap(&pool, false).await;
+    assert_party_survivor(&pool, 30, &[(5, 100)], 1).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn party_dedup_prefers_a_serving_custom_application(pool: PgPool) {
+    seed_party_overlap(&pool, true).await;
+    assert_party_survivor(&pool, 60, &[(5, 200), (8, 100)], 2).await;
 }
 
 async fn global(pool: &PgPool, user: i64) -> (i64, i64) {
@@ -289,19 +403,13 @@ async fn carry_over_keeps_the_larger_of_legacy_and_guild_totals(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn purging_a_guild_keeps_global_xp_and_deleting_a_user_succeeds(pool: PgPool) {
+async fn deleting_a_user_with_guild_rows_succeeds(pool: PgPool) {
     migrator_to(88).run(&pool).await.unwrap();
 
     add_guild(&pool, 10).await;
     add_guild(&pool, 20).await;
     add_user(&pool, 1).await;
     add_user(&pool, 2).await;
-    sqlx::query!(
-        "INSERT INTO levels (user_id, total_xp, message_count) VALUES (1, 5000, 50)"
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
     sqlx::raw_sql(
         "INSERT INTO guild_levels (guild_id, user_id, total_xp, message_count)
          VALUES (10, 1, 600, 6), (20, 1, 400, 4), (10, 2, 700, 7)",
@@ -312,11 +420,6 @@ async fn purging_a_guild_keeps_global_xp_and_deleting_a_user_succeeds(pool: PgPo
 
     migrator().run(&pool).await.unwrap();
 
-    let before = global(&pool, 1).await;
-    sqlx::query!("DELETE FROM guilds WHERE id = 10").execute(&pool).await.unwrap();
-    assert_eq!(global(&pool, 1).await, before);
-    assert_eq!(global(&pool, 2).await, (700, 7));
-
     sqlx::query!("DELETE FROM users WHERE id = 2").execute(&pool).await.unwrap();
     assert_eq!(carryover(&pool, 2).await, None);
     let rows = sqlx::query_scalar!(
@@ -326,6 +429,36 @@ async fn purging_a_guild_keeps_global_xp_and_deleting_a_user_succeeds(pool: PgPo
     .await
     .unwrap();
     assert_eq!(rows, 0);
+
+    assert_eq!(global(&pool, 1).await, (1000, 10));
+}
+
+#[sqlx::test(migrations = false)]
+async fn purging_a_guild_keeps_global_xp(pool: PgPool) {
+    migrator_to(88).run(&pool).await.unwrap();
+
+    add_guild(&pool, 10).await;
+    add_guild(&pool, 20).await;
+    add_user(&pool, 1).await;
+    sqlx::query!(
+        "INSERT INTO levels (user_id, total_xp, message_count) VALUES (1, 5000, 50)"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO guild_levels (guild_id, user_id, total_xp, message_count)
+         VALUES (10, 1, 600, 6), (20, 1, 400, 4)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    migrator().run(&pool).await.unwrap();
+
+    let before = global(&pool, 1).await;
+    sqlx::query!("DELETE FROM guilds WHERE id = 10").execute(&pool).await.unwrap();
+    assert_eq!(global(&pool, 1).await, before);
 }
 
 #[sqlx::test(migrations = false)]
@@ -336,6 +469,7 @@ async fn xp_level_matches_the_incremental_rule(pool: PgPool) {
     for level in 0..=120_i64 {
         if level == 0 {
             assert_eq!(xp_level(&pool, 0).await, 0);
+            assert_eq!(xp_level(&pool, 1).await, 0);
         } else {
             assert_eq!(xp_level(&pool, cumulative - 1).await, level - 1);
             assert_eq!(xp_level(&pool, cumulative).await, level);

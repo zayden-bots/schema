@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT trivia_reveal_secs FROM party_settings WHERE guild_id = 10 AND slot = 'zayden'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trivia_reveal_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_reveal_secs"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e1e3c9b05e7f60ebab063ed390318882629359a0d843d4006ea6254981aa34f7"
+}
