@@ -66,26 +66,6 @@ async fn add_presence(pool: &PgPool, guild: i64, app: i64, seeded: &str) {
     .unwrap();
 }
 
-async fn add_module(
-    pool: &PgPool,
-    guild: i64,
-    app: i64,
-    module: &str,
-    enabled: bool,
-) {
-    sqlx::query!(
-        "INSERT INTO guild_app_modules (guild_id, application_id, module, enabled)
-         VALUES ($1, $2, $3, $4)",
-        guild,
-        app,
-        module,
-        enabled
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-}
-
 async fn slot_module(
     pool: &PgPool,
     guild: i64,
@@ -135,12 +115,15 @@ async fn enablement_backfill_prefers_the_serving_application(pool: PgPool) {
     add_presence(&pool, 20, 1001, "2024-02-01T00:00:00Z").await;
     add_presence(&pool, 20, 2001, "2024-02-03T00:00:00Z").await;
 
-    add_module(&pool, 10, 1001, "alpha", true).await;
-    add_module(&pool, 10, 2001, "alpha", false).await;
-    add_module(&pool, 10, 1001, "beta", true).await;
-    add_module(&pool, 10, 1002, "alpha", true).await;
-    add_module(&pool, 20, 1001, "alpha", false).await;
-    add_module(&pool, 20, 2001, "alpha", true).await;
+    sqlx::raw_sql(
+        "INSERT INTO guild_app_modules (guild_id, application_id, module, enabled)
+         VALUES (10, 1001, 'alpha', true), (10, 2001, 'alpha', false),
+                (10, 1001, 'beta', true), (10, 1002, 'alpha', true),
+                (20, 1001, 'alpha', false), (20, 2001, 'alpha', true)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     migrator().run(&pool).await.unwrap();
 
@@ -374,9 +357,9 @@ async fn carry_over_keeps_the_larger_of_legacy_and_guild_totals(pool: PgPool) {
         add_user(&pool, user).await;
     }
 
-    sqlx::query!(
+    sqlx::raw_sql(
         "INSERT INTO levels (user_id, total_xp, message_count)
-         VALUES (1, 5000, 50), (2, 100, 1), (3, 200, 20)"
+         VALUES (1, 5000, 50), (2, 100, 1), (3, 200, 20)",
     )
     .execute(&pool)
     .await
@@ -440,8 +423,8 @@ async fn purging_a_guild_keeps_global_xp(pool: PgPool) {
     add_guild(&pool, 10).await;
     add_guild(&pool, 20).await;
     add_user(&pool, 1).await;
-    sqlx::query!(
-        "INSERT INTO levels (user_id, total_xp, message_count) VALUES (1, 5000, 50)"
+    sqlx::raw_sql(
+        "INSERT INTO levels (user_id, total_xp, message_count) VALUES (1, 5000, 50)",
     )
     .execute(&pool)
     .await
@@ -522,4 +505,46 @@ async fn slot_data_migration_round_trips(pool: PgPool) {
 
     to_91.undo(&pool, 90).await.unwrap();
     assert_eq!(key_snapshot(&pool).await, before);
+}
+
+async fn backstop_shape(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar!(
+        r#"SELECT def AS "def!" FROM (
+               SELECT c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
+                      || CASE WHEN a.attnotnull THEN ' not null' ELSE '' END
+                      || coalesce(' default ' || pg_get_expr(d.adbin, d.adrelid), '') AS def
+               FROM pg_attribute a
+               JOIN pg_class c ON c.oid = a.attrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+               WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind = 'r'
+                 AND n.nspname = 'public'
+                 AND c.relname IN ('levels', 'guild_app_modules')
+               UNION ALL
+               SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid)
+               FROM pg_constraint
+               WHERE conrelid::regclass::text IN ('levels', 'guild_app_modules')
+               UNION ALL
+               SELECT indexdef FROM pg_indexes
+               WHERE schemaname = 'public' AND tablename IN ('levels', 'guild_app_modules')
+           ) s
+           ORDER BY 1"#
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn backstops_are_dropped_and_restored_by_shape(pool: PgPool) {
+    migrator_to(92).run(&pool).await.unwrap();
+    let before = backstop_shape(&pool).await;
+    assert_eq!(before.iter().filter(|d| d.contains("FOREIGN KEY")).count(), 2);
+
+    let to_93 = migrator_to(93);
+    to_93.run(&pool).await.unwrap();
+    assert_eq!(backstop_shape(&pool).await, Vec::<String>::new());
+
+    to_93.undo(&pool, 92).await.unwrap();
+    assert_eq!(backstop_shape(&pool).await, before);
 }
