@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gambling WHERE slot = 'zayden' AND user_id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8a323c2d1f7fb660e75b95b4ca5c9b404793312533cf4ce2b102c05516a93661"
+}

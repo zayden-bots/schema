@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM guilds WHERE id = 20",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f45dfd186b78053c1ffcd4c6d9aa865d3f30b4038e9834e75c2e4591f01f7b12"
+}

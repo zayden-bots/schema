@@ -548,3 +548,64 @@ async fn backstops_are_dropped_and_restored_by_shape(pool: PgPool) {
     to_93.undo(&pool, 92).await.unwrap();
     assert_eq!(backstop_shape(&pool).await, before);
 }
+
+async fn gambling_members(pool: &PgPool) -> Vec<(String, i64, i64)> {
+    sqlx::query!(
+        "SELECT slot, guild_id, user_id FROM gambling_guild_members
+         ORDER BY slot, guild_id, user_id"
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.slot, row.guild_id, row.user_id))
+    .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn gambling_members_are_seeded_from_levels_in_the_same_slot(pool: PgPool) {
+    migrator_to(93).run(&pool).await.unwrap();
+    for guild in [10, 20] {
+        add_guild(&pool, guild).await;
+    }
+    for user in [1, 2, 3, 4] {
+        add_user(&pool, user).await;
+    }
+    sqlx::raw_sql(
+        "INSERT INTO gambling (slot, user_id) VALUES
+             ('zayden', 1), ('zayden', 2), ('maria', 3);
+         INSERT INTO guild_levels (slot, guild_id, user_id) VALUES
+             ('zayden', 10, 1), ('zayden', 20, 1), ('zayden', 10, 2),
+             ('zayden', 10, 3), ('zayden', 10, 4);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let to_94 = migrator_to(94);
+    to_94.run(&pool).await.unwrap();
+    let zayden = |guild, user| ("zayden".to_owned(), guild, user);
+    assert_eq!(gambling_members(&pool).await, [
+        zayden(10, 1),
+        zayden(10, 2),
+        zayden(20, 1)
+    ]);
+
+    sqlx::query!("DELETE FROM guilds WHERE id = 20").execute(&pool).await.unwrap();
+    assert_eq!(gambling_members(&pool).await, [zayden(10, 1), zayden(10, 2)]);
+
+    sqlx::query!("DELETE FROM gambling WHERE slot = 'zayden' AND user_id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(gambling_members(&pool).await, [zayden(10, 2)]);
+
+    to_94.undo(&pool, 93).await.unwrap();
+    let table = sqlx::query_scalar!(
+        "SELECT to_regclass('public.gambling_guild_members')::text"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(table, None);
+}
