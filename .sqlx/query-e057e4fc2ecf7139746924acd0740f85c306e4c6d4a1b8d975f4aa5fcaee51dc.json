@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stat_values (stat, slot, guild_id, user_id, period, bucket, value)\n         VALUES ('s', 'zayden', 1, 10, 'week', '-infinity', 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e057e4fc2ecf7139746924acd0740f85c306e4c6d4a1b8d975f4aa5fcaee51dc"
+}

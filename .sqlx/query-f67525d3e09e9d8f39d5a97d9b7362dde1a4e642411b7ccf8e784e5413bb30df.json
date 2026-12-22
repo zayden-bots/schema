@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO podium_rules (guild_id, slot, board, period, places)\n         VALUES (1, 'zayden', 'party.trivia', 'week', 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f67525d3e09e9d8f39d5a97d9b7362dde1a4e642411b7ccf8e784e5413bb30df"
+}

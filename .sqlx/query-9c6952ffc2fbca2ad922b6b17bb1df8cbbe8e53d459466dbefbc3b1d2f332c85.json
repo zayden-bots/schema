@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', rule, period_start) AS \"row!\"\n           FROM period_claims WHERE rule LIKE 'podium:%' ORDER BY period_start",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9c6952ffc2fbca2ad922b6b17bb1df8cbbe8e53d459466dbefbc3b1d2f332c85"
+}

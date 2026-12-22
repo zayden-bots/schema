@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO board_posts (guild_id, slot, kind, board, scope, period, channel_id)\n         VALUES (1, 'zayden', 'live', 'counting.users', 'channel', 'all', 80)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "2a73fefd2eac557d62b8add1e5cf46cc617310069dee111133f96c23b3b5610b"
+}

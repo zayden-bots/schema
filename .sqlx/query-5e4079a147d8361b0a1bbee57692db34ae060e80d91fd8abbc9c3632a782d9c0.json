@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', rule,\n                  (period_start = (date_trunc('week', now() AT TIME ZONE 'UTC')\n                                   - interval '7 days')::date)::text) AS \"row!\"\n           FROM period_claims ORDER BY rule COLLATE \"C\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5e4079a147d8361b0a1bbee57692db34ae060e80d91fd8abbc9c3632a782d9c0"
+}

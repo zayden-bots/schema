@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_transfers (slot, user_id, day, sent)\n         VALUES ('zayden', 10, '2026-06-01', -1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "cc2da4b99ef31640314b45d81c8ca822d2c9add2df640ac0ab0a5351782ccc3e"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', guild_id, slot, user_id, role_id, source, rule) AS \"row!\"\n           FROM role_grants ORDER BY user_id, role_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d99c4dded3b3dbe3b63df1ec9cef0a8517e00c6921732b2cdc48abd0a4beeb9b"
+}

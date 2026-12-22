@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.scored FROM party_trivia_answers a\n         JOIN party_trivia_rounds r ON r.id = a.round_id\n         ORDER BY r.round_no",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scored",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "scored"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c47a7e17a5a94d03752d8eac93cc612c03bb5bb75ebfea18ad71ab0ed7666989"
+}
