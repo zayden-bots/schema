@@ -45,3 +45,6 @@ CREATE TABLE punishment_lines (
     last_message_id bigint
 );
 
+SELECT
+    attach_config_notify ('punishment_settings');
+
