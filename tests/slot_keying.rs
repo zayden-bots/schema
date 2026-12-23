@@ -1,6 +1,6 @@
 use schema::migrator;
-use sqlx::PgPool;
 use sqlx::migrate::Migrator;
+use sqlx::{PgPool, Row};
 
 fn migrator_to(version: i64) -> Migrator {
     let mut m = migrator();
@@ -12,6 +12,16 @@ fn migrator_to(version: i64) -> Migrator {
         .collect::<Vec<_>>()
         .into();
     m
+}
+
+async fn old_rows(pool: &PgPool, sql: &'static str) -> Vec<String> {
+    sqlx::raw_sql(sql)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect()
 }
 
 async fn add_default_app(pool: &PgPool, application_id: i64, slot: &str) {
@@ -177,7 +187,7 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
     .await
     .unwrap();
 
-    migrator().run(&pool).await.unwrap();
+    migrator_to(99).run(&pool).await.unwrap();
 
     let settings = sqlx::query_scalar!(
         r#"SELECT slot AS "slot!" FROM party_settings ORDER BY slot"#
@@ -187,12 +197,8 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
     .unwrap();
     assert_eq!(settings, ["maria", "zayden"]);
 
-    let tiers = sqlx::query_scalar!(
-        r#"SELECT slot AS "slot!" FROM party_trivia_tiers ORDER BY slot"#
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let tiers =
+        old_rows(&pool, "SELECT slot FROM party_trivia_tiers ORDER BY slot").await;
     assert_eq!(tiers, ["maria", "zayden"]);
 
     let session = sqlx::query!(
@@ -210,16 +216,13 @@ async fn party_rows_are_keyed_by_slot(pool: PgPool) {
             .unwrap();
     assert_eq!(answer, "maria");
 
-    let champions = sqlx::query_scalar!(
-        r#"SELECT slot AS "slot!" FROM party_trivia_champions ORDER BY slot"#
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let champions =
+        old_rows(&pool, "SELECT slot FROM party_trivia_champions ORDER BY slot")
+            .await;
     assert_eq!(champions, ["maria", "zayden"]);
 
-    let duplicate = sqlx::query!(
-        "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id) VALUES (10, 'zayden', 9, 100)"
+    let duplicate = sqlx::raw_sql(
+        "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id) VALUES (10, 'zayden', 9, 100)",
     )
     .execute(&pool)
     .await;
@@ -278,13 +281,13 @@ async fn seed_party_overlap(pool: &PgPool, custom_serves: bool) {
     .await
     .unwrap();
 
-    migrator().run(pool).await.unwrap();
+    migrator_to(99).run(pool).await.unwrap();
 }
 
 async fn assert_party_survivor(
     pool: &PgPool,
     secs: i32,
-    expected_tiers: &[(i32, i64)],
+    expected_tiers: &[&str],
     champion: i64,
 ) {
     let settings = sqlx::query_scalar!(
@@ -295,33 +298,32 @@ async fn assert_party_survivor(
     .unwrap();
     assert_eq!(settings, [secs]);
 
-    let tiers = sqlx::query!(
-        r#"SELECT points, role_id FROM party_trivia_tiers WHERE guild_id = 10 AND slot = 'zayden' ORDER BY points"#
+    let tiers = old_rows(
+        pool,
+        "SELECT concat_ws(' ', points, role_id) FROM party_trivia_tiers
+         WHERE guild_id = 10 AND slot = 'zayden' ORDER BY points",
     )
-    .fetch_all(pool)
-    .await
-    .unwrap();
-    let tiers: Vec<_> = tiers.iter().map(|t| (t.points, t.role_id)).collect();
+    .await;
     assert_eq!(tiers, expected_tiers);
-    let champions = sqlx::query_scalar!(
-        r#"SELECT user_id FROM party_trivia_champions WHERE guild_id = 10 AND slot = 'zayden'"#
+    let champions = old_rows(
+        pool,
+        "SELECT user_id::text FROM party_trivia_champions
+         WHERE guild_id = 10 AND slot = 'zayden'",
     )
-    .fetch_all(pool)
-    .await
-    .unwrap();
-    assert_eq!(champions, [Some(champion)]);
+    .await;
+    assert_eq!(champions, [champion.to_string()]);
 }
 
 #[sqlx::test(migrations = false)]
 async fn party_dedup_keeps_the_serving_application(pool: PgPool) {
     seed_party_overlap(&pool, false).await;
-    assert_party_survivor(&pool, 30, &[(5, 100)], 1).await;
+    assert_party_survivor(&pool, 30, &["5 100"], 1).await;
 }
 
 #[sqlx::test(migrations = false)]
 async fn party_dedup_prefers_a_serving_custom_application(pool: PgPool) {
     seed_party_overlap(&pool, true).await;
-    assert_party_survivor(&pool, 60, &[(5, 200), (8, 100)], 2).await;
+    assert_party_survivor(&pool, 60, &["5 200", "8 100"], 2).await;
 }
 
 async fn global(pool: &PgPool, user: i64) -> (i64, i64) {
@@ -507,7 +509,7 @@ async fn slot_data_migration_round_trips(pool: PgPool) {
     assert_eq!(key_snapshot(&pool).await, before);
 }
 
-async fn backstop_shape(pool: &PgPool) -> Vec<String> {
+async fn table_shape(pool: &PgPool, tables: &[&str]) -> Vec<String> {
     sqlx::query_scalar!(
         r#"SELECT def AS "def!" FROM (
                SELECT c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
@@ -519,16 +521,24 @@ async fn backstop_shape(pool: &PgPool) -> Vec<String> {
                LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind = 'r'
                  AND n.nspname = 'public'
-                 AND c.relname IN ('levels', 'guild_app_modules')
+                 AND c.relname = ANY($1::text[])
                UNION ALL
                SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid)
                FROM pg_constraint
-               WHERE conrelid::regclass::text IN ('levels', 'guild_app_modules')
+               WHERE conrelid::regclass::text = ANY($1::text[])
                UNION ALL
                SELECT indexdef FROM pg_indexes
-               WHERE schemaname = 'public' AND tablename IN ('levels', 'guild_app_modules')
+               WHERE schemaname = 'public' AND tablename = ANY($1::text[])
+               UNION ALL
+               SELECT pg_get_triggerdef(t.oid)
+               FROM pg_trigger t
+               JOIN pg_class c ON c.oid = t.tgrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE NOT t.tgisinternal AND n.nspname = 'public'
+                 AND c.relname = ANY($1::text[])
            ) s
-           ORDER BY 1"#
+           ORDER BY 1"#,
+        tables as _
     )
     .fetch_all(pool)
     .await
@@ -537,16 +547,54 @@ async fn backstop_shape(pool: &PgPool) -> Vec<String> {
 
 #[sqlx::test(migrations = false)]
 async fn backstops_are_dropped_and_restored_by_shape(pool: PgPool) {
+    const TABLES: [&str; 2] = ["levels", "guild_app_modules"];
+
     migrator_to(92).run(&pool).await.unwrap();
-    let before = backstop_shape(&pool).await;
+    let before = table_shape(&pool, &TABLES).await;
     assert_eq!(before.iter().filter(|d| d.contains("FOREIGN KEY")).count(), 2);
 
     let to_93 = migrator_to(93);
     to_93.run(&pool).await.unwrap();
-    assert_eq!(backstop_shape(&pool).await, Vec::<String>::new());
+    assert_eq!(table_shape(&pool, &TABLES).await, Vec::<String>::new());
 
     to_93.undo(&pool, 92).await.unwrap();
-    assert_eq!(backstop_shape(&pool).await, before);
+    assert_eq!(table_shape(&pool, &TABLES).await, before);
+}
+
+#[sqlx::test(migrations = false)]
+async fn replaced_tables_are_dropped_and_restored_by_shape(pool: PgPool) {
+    const DROPPED: [&str; 7] = [
+        "arcade_scores",
+        "jellyfin_game_scores",
+        "gambling_stats",
+        "party_trivia_tiers",
+        "party_trivia_champions",
+        "counting_position_roles",
+        "counting_role_holders",
+    ];
+    const TRIMMED: [&str; 2] = ["party_settings", "deadlock_squad_channel"];
+    const COLUMNS: [&str; 4] = [
+        "party_settings.trivia_weekly_role_id ",
+        "party_settings.trivia_monthly_role_id ",
+        "deadlock_squad_channel.leaderboard ",
+        "deadlock_squad_channel.leaderboard_message_id ",
+    ];
+    let replaced_columns = |shape: &[String]| {
+        shape.iter().filter(|d| COLUMNS.iter().any(|c| d.starts_with(c))).count()
+    };
+    let all = [DROPPED.as_slice(), &TRIMMED].concat();
+
+    migrator_to(99).run(&pool).await.unwrap();
+    let before = table_shape(&pool, &all).await;
+    assert_eq!(replaced_columns(&before), 4);
+
+    let to_100 = migrator_to(100);
+    to_100.run(&pool).await.unwrap();
+    assert_eq!(table_shape(&pool, &DROPPED).await, Vec::<String>::new());
+    assert_eq!(replaced_columns(&table_shape(&pool, &TRIMMED).await), 0);
+
+    to_100.undo(&pool, 99).await.unwrap();
+    assert_eq!(table_shape(&pool, &all).await, before);
 }
 
 async fn gambling_members(pool: &PgPool) -> Vec<(String, i64, i64)> {

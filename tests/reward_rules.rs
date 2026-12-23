@@ -1,8 +1,8 @@
 use schema::migrator;
-use sqlx::PgPool;
 use sqlx::error::DatabaseError;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgQueryResult;
+use sqlx::{PgPool, Row};
 
 const TIERS: &str = "
     INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id)
@@ -66,6 +66,16 @@ fn migrator_to(version: i64) -> Migrator {
     m
 }
 
+async fn old_rows(pool: &PgPool, sql: &'static str) -> Vec<String> {
+    sqlx::raw_sql(sql)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect()
+}
+
 async fn add_guild(pool: &PgPool, id: i64) {
     sqlx::query!("INSERT INTO guilds (id) VALUES ($1)", id)
         .execute(pool)
@@ -111,12 +121,13 @@ async fn trivia_stat_count(pool: &PgPool) -> i64 {
 }
 
 async fn weekly_score(pool: &PgPool) -> i32 {
-    sqlx::query_scalar!(
-        "SELECT weekly_higher_or_lower_score FROM gambling_stats WHERE user_id = 10"
+    sqlx::raw_sql(
+        "SELECT weekly_higher_or_lower_score FROM gambling_stats WHERE user_id = 10",
     )
     .fetch_one(pool)
     .await
     .unwrap()
+    .get(0)
 }
 
 async fn add_weekly_podium_rule(pool: &PgPool) -> sqlx::Result<PgQueryResult> {
@@ -252,7 +263,7 @@ async fn counting_roles_split_by_source(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn scores_are_copied_per_period(pool: PgPool) {
     seed_at_95(&pool, &[SCORES, ANSWERS]).await;
-    migrator().run(&pool).await.unwrap();
+    migrator_to(99).run(&pool).await.unwrap();
 
     // The weekly higher-lower bucket is the week the migration ran in.
     let stats = sqlx::query_scalar!(
@@ -441,13 +452,124 @@ async fn reward_migrations_roll_back_and_reapply(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn reward_rules_reapply_after_a_revert_to_97(pool: PgPool) {
     seed_at_95(&pool, &[TIERS, ANSWERS, CHAMPIONS, COUNTING]).await;
-    migrator().run(&pool).await.unwrap();
+    migrator_to(99).run(&pool).await.unwrap();
     let granted = grants(&pool).await;
     let placed = placements(&pool).await;
     assert_eq!((granted.len(), placed.len()), (6, 7));
 
-    migrator().undo(&pool, 97).await.unwrap();
-    migrator().run(&pool).await.unwrap();
+    migrator_to(99).undo(&pool, 97).await.unwrap();
+    migrator_to(99).run(&pool).await.unwrap();
     assert_eq!(grants(&pool).await, granted);
     assert_eq!(placements(&pool).await, placed);
+}
+
+#[sqlx::test(migrations = false)]
+async fn late_writes_to_the_old_tables_reach_the_ledger(pool: PgPool) {
+    migrator_to(99).run(&pool).await.unwrap();
+    add_guild(&pool, 1).await;
+    sqlx::raw_sql(
+        "INSERT INTO users (id, username) VALUES (10, 'u'), (11, 'v');
+         INSERT INTO arcade_scores (slot, guild_id, game, user_id, score, best)
+         VALUES ('zayden', 1, 'hangman', 10, 50, 9), ('zayden', 1, 'pie', 11, 7, 0);
+         INSERT INTO jellyfin_game_scores (slot, guild_id, user_id, game, points, correct, played)
+         VALUES ('zayden', 1, 10, 'quiz', 30, 4, 6);
+         INSERT INTO gambling (slot, user_id) VALUES ('zayden', 10);
+         INSERT INTO gambling_stats
+             (slot, user_id, higher_or_lower_score, weekly_higher_or_lower_score)
+         VALUES ('zayden', 10, 12, 99);
+         INSERT INTO stat_values
+             (stat, slot, guild_id, user_id, period, bucket, value, reached_at)
+         SELECT stat, 'zayden', guild_id, 10, period, bucket::date, value, '2026-01-01Z'
+         FROM (VALUES
+             ('arcade.hangman', 1, 'all', '-infinity', 40),
+             ('arcade.hangman', 1, 'week', '2026-12-14', 3),
+             ('arcade.hangman', 1, 'month', '2026-12-01', 4),
+             ('arcade.hangman.best', 1, 'all', '-infinity', 20),
+             ('jellyfin.quiz', 1, 'all', '-infinity', 25),
+             ('jellyfin.quiz.played', 1, 'all', '-infinity', 8),
+             ('gambling.higherlower', 0, 'all', '-infinity', 5),
+             ('gambling.higherlower', 0, 'week', '2026-12-14', 2))
+             AS s (stat, guild_id, period, bucket, value);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    migrator().run(&pool).await.unwrap();
+
+    let stats = sqlx::query_scalar!(
+        r#"SELECT concat_ws(' ', stat, slot, guild_id, user_id, period, bucket, value,
+                  CASE WHEN reached_at = '2026-01-01Z' THEN 'kept' ELSE 'stamped' END) AS "row!"
+           FROM stat_values ORDER BY stat COLLATE "C", user_id, period, bucket"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stats, [
+        "arcade.hangman zayden 1 10 all -infinity 50 stamped",
+        "arcade.hangman zayden 1 10 month 2026-12-01 4 kept",
+        "arcade.hangman zayden 1 10 week 2026-12-14 3 kept",
+        "arcade.hangman.best zayden 1 10 all -infinity 20 kept",
+        "arcade.pie zayden 1 11 all -infinity 7 stamped",
+        "gambling.higherlower zayden 0 10 all -infinity 12 stamped",
+        "gambling.higherlower zayden 0 10 week 2026-12-14 2 kept",
+        "jellyfin.quiz zayden 1 10 all -infinity 30 stamped",
+        "jellyfin.quiz.correct zayden 1 10 all -infinity 4 stamped",
+        "jellyfin.quiz.played zayden 1 10 all -infinity 8 kept",
+    ]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn rolling_back_the_drop_restores_scores_and_the_deadlock_board(pool: PgPool) {
+    migrator_to(99).run(&pool).await.unwrap();
+    add_guild(&pool, 1).await;
+    add_guild(&pool, 2).await;
+    sqlx::raw_sql(SCORES).execute(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO stat_values (stat, slot, guild_id, user_id, period, bucket, value)
+         VALUES ('arcade.hangman', 'zayden', 1, 10, 'all', '-infinity', 50),
+                ('arcade.hangman.best', 'zayden', 1, 10, 'all', '-infinity', 9),
+                ('jellyfin.quiz', 'zayden', 1, 10, 'all', '-infinity', 30),
+                ('jellyfin.quiz.correct', 'zayden', 1, 10, 'all', '-infinity', 4),
+                ('jellyfin.quiz.played', 'zayden', 1, 10, 'all', '-infinity', 6),
+                ('gambling.higherlower', 'zayden', 0, 10, 'all', '-infinity', 12);
+         INSERT INTO deadlock_squad_channel (guild_id, channel_id) VALUES (1, 80), (2, 81);
+         INSERT INTO board_posts (guild_id, slot, kind, board, scope, period, channel_id)
+         VALUES (1, 'zayden', 'live', 'deadlock.squad', 'server', 'all', 80),
+                (2, 'zayden', 'live', 'deadlock.squad', 'server', 'all', 90);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let to_100 = migrator_to(100);
+    to_100.run(&pool).await.unwrap();
+    to_100.undo(&pool, 99).await.unwrap();
+
+    let scores = old_rows(
+        &pool,
+        "SELECT concat_ws(' ', 'arcade', slot, guild_id, user_id, game, score, best)
+         FROM arcade_scores
+         UNION ALL
+         SELECT concat_ws(' ', 'jellyfin', slot, guild_id, user_id, game, points, correct, played)
+         FROM jellyfin_game_scores
+         UNION ALL
+         SELECT concat_ws(' ', 'gambling', slot, user_id, higher_or_lower_score)
+         FROM gambling_stats
+         ORDER BY 1",
+    )
+    .await;
+    assert_eq!(scores, [
+        "arcade zayden 1 10 hangman 50 9",
+        "gambling zayden 10 12",
+        "jellyfin zayden 1 10 quiz 30 4 6",
+    ]);
+
+    let switches = old_rows(
+        &pool,
+        "SELECT concat_ws(' ', guild_id, leaderboard::text)
+         FROM deadlock_squad_channel ORDER BY guild_id",
+    )
+    .await;
+    assert_eq!(switches, ["1 true", "2 false"]);
 }

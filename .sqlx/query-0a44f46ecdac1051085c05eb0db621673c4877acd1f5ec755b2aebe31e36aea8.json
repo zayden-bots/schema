@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', stat, slot, guild_id, user_id, period, bucket, value,\n                  CASE WHEN reached_at = '2026-01-01Z' THEN 'kept' ELSE 'stamped' END) AS \"row!\"\n           FROM stat_values ORDER BY stat COLLATE \"C\", user_id, period, bucket",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0a44f46ecdac1051085c05eb0db621673c4877acd1f5ec755b2aebe31e36aea8"
+}
