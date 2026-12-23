@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', user_id, feature, allowed::text) AS \"row!\"\n           FROM privacy_choices",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fddabec8e141ebf2ceb2e7e80f9f635c38dd21a8e0e8f94abe695895622ce9dd"
+}
