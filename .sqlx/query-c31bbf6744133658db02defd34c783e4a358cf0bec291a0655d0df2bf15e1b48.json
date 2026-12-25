@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', to_regclass('activity_log'),\n                  to_regclass('activity_days')) AS \"row!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c31bbf6744133658db02defd34c783e4a358cf0bec291a0655d0df2bf15e1b48"
+}

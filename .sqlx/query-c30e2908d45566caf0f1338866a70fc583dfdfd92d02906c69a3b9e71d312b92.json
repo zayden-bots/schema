@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counting_channels WHERE channel_id = 100",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c30e2908d45566caf0f1338866a70fc583dfdfd92d02906c69a3b9e71d312b92"
+}
