@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stat FROM stat_values ORDER BY stat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stat_values",
+            "name": "stat"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83dd3eaeec1c1cc943f426153c718b56c5d53cf73103e05d1a946a0a77ca02dc"
+}

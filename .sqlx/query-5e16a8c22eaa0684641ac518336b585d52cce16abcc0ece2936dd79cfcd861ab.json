@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT game FROM jellyfin_game_rounds ORDER BY game",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "game",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_game_rounds",
+            "name": "game"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e16a8c22eaa0684641ac518336b585d52cce16abcc0ece2936dd79cfcd861ab"
+}
