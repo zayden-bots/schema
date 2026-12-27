@@ -89,14 +89,17 @@ If prepare fails, `git restore .sqlx`.
 | ------------------------- | --------------------------------------------------------------------- |
 | `rustfmt`                 | `cargo fmt --all --check` on nightly                                  |
 | `clippy (-D warnings)`    | `cargo clippy --workspace --all-targets --locked -- -D warnings`      |
-| `test`                    | `cargo test --workspace --all-targets --locked` against Postgres 18   |
+| `test`                    | `cargo test --workspace --all-targets --locked --no-fail-fast` against Postgres 18 |
 | `cargo-deny`              | `cargo-deny check`                                                    |
 | `sqlx prepare --check`    | applies the migrations, then `cargo sqlx prepare --workspace --check` |
 
 Everything except `rustfmt` builds on **stable**: `RUSTUP_TOOLCHAIN=stable`
 outranks `rust-toolchain.toml`, and `RUSTFLAGS=""` clears nightly-only flags.
 The workflow runs on pushes to `main`, `v*` tags, pull requests, manually and
-weekly.
+weekly. The Postgres service runs without `fsync`.
+
+Only runs on `main` save the build caches; pull requests read them. A push that
+changes nothing but Markdown starts no run.
 
 ## Conventions
 
